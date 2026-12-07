@@ -1,0 +1,1745 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>داش بورد الكورسات والتطور الذاتي والميزانية</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef2ff',
+              100: '#e0e7ff',
+              500: '#6366f1',
+              600: '#4f46e5',
+              700: '#4338ca',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+    }
+    body {
+      font-family: 'Cairo', 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+    /* Smooth scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(100, 116, 139, 0.35);
+      border-radius: 9999px;
+    }
+    .progress-bar-fill {
+      transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes fadeInUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .animate-fade-in {
+      animation: fadeInUp 0.28s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200">
+  <div id="app" class="min-h-screen flex flex-col pb-24 md:pb-10"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed top-4 left-4 right-4 sm:left-auto sm:right-6 z-50 flex flex-col gap-2 pointer-events-none max-w-sm"></div>
+
+  <!-- Custom Modal Container (No browser alert/confirm) -->
+  <div id="modal-container" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"></div>
+
+  <script>
+    /**
+     * =========================================================================
+     * 1. STATE MANAGEMENT & PERSISTENCE (localStorage)
+     * =========================================================================
+     */
+    const STORAGE_KEY = 'personal_growth_budget_dashboard_v1';
+
+    const DEFAULT_STATE = {
+      activeTab: 'courses', // 'courses' | 'budget'
+      selectedCourseId: null, // null = overview list, string = dedicated sub-page for that course
+      theme: 'light', // 'light' | 'dark'
+      courseFilter: 'all', // 'all' | 'in_progress' | 'completed'
+      budgetFilter: 'all', // 'all' | 'income' | 'expense'
+      budgetCategoryFilter: 'all',
+
+      courses: [
+        {
+          id: 'course-civil-bim',
+          title: 'إدارة المشاريع الهندسية وتطبيقات BIM',
+          platform: 'Coursera / هندسة وتخطيط',
+          instructor: 'م. كريم المنصور',
+          color: 'indigo',
+          totalLectures: 24,
+          completedLectures: 16,
+          totalVideos: 36,
+          completedVideos: 25,
+          // الخارجي: تطبيق عملي، ملفات مشروع، تلخيص ملاحظات
+          outsideChecklist: [
+            { id: 'o1', label: 'تطبيق جدول زمني لمشروع حقيقي على Primavera / Excel', done: true },
+            { id: 'o2', label: 'كتابة ملخص عملي لكل أسبوع وتوثيق الأخطاء الشائعة', done: true },
+            { id: 'o3', label: 'إعداد نموذج تقرير تقدم أسبوعي قابل للمشاركة في المقابلات', done: false },
+            { id: 'o4', label: 'مراجعة المصطلحات الإنجليزية الفنية الخاصة بالمجال', done: false }
+          ],
+          notes: 'التركيز على ربط الدروس النظرية بأمثلة حصر كميات وجداول زمنية فعلية.'
+        },
+        {
+          id: 'course-english-career',
+          title: 'اللغة الإنجليزية للمقابلات والعمل المهني',
+          platform: 'منصة تفاعلية + ممارسة',
+          instructor: 'مسار التطوير الذاتي',
+          color: 'emerald',
+          totalLectures: 18,
+          completedLectures: 12,
+          totalVideos: 30,
+          completedVideos: 20,
+          outsideChecklist: [
+            { id: 'e1', label: 'تجهيز إجابات واضحة لأسئلة المقابلات الشائعة بصوت مسموع', done: true },
+            { id: 'e2', label: 'قراءة مقال مهني أسبوعياً واستخراج 15 مصطلحاً جديداً', done: true },
+            { id: 'e3', label: 'تسجيل فيديو قصير لتقديم نفسي (Elevator Pitch) لمدة دقيقة', done: false }
+          ],
+          notes: 'التدريب اليومي لمدة 25 دقيقة أهم من التراكم في نهاية الأسبوع.'
+        },
+        {
+          id: 'course-excel-analytics',
+          title: 'تحليل البيانات وبناء لوحات المتابعة بـ Excel',
+          platform: 'Udemy / مهارات رقمية',
+          instructor: 'أ. سارة العبدالله',
+          color: 'amber',
+          totalLectures: 15,
+          completedLectures: 15,
+          totalVideos: 22,
+          completedVideos: 22,
+          outsideChecklist: [
+            { id: 'x1', label: 'بناء شيت متابعة مصروفات ومهام من الصفر باستخدام Pivot و XLOOKUP', done: true },
+            { id: 'x2', label: 'اختبار الملف على بيانات كبيرة وتنظيف القيم الناقصة', done: true }
+          ],
+          notes: 'مكتمل بالكامل — جاهز للمراجعة السريعة عند الحاجة.'
+        }
+      ],
+
+      selfDevGoals: [
+        { id: 'g1', title: 'قراءة 10 صفحات يومياً قبل النوم', progress: 80, streakDays: 9 },
+        { id: 'g2', title: 'مراجعة السيرة الذاتية وتحديث الإنجازات أسبوعياً', progress: 65, streakDays: 5 },
+        { id: 'g3', title: 'تخصيص 45 دقيقة يومياً للمذاكرة المركزة بدون مشتتات', progress: 75, streakDays: 7 }
+      ],
+
+      budgetCategories: [
+        'المواصلات والعمل',
+        'السكن والاحتياجات',
+        'الكورسات والتعليم',
+        'الادخار والاستثمار',
+        'الترفيه والالتزامات',
+        'الدخل والعمل الحر'
+      ],
+
+      transactions: [
+        {
+          id: 't-1',
+          type: 'income',
+          title: 'راتب / دخل شهري أساسي',
+          amount: 14500,
+          category: 'الدخل والعمل الحر',
+          date: '2026-12-01',
+          note: 'إيداع بداية الشهر'
+        },
+        {
+          id: 't-2',
+          type: 'income',
+          title: 'مهمة استشارية / عمل حر',
+          amount: 3200,
+          category: 'الدخل والعمل الحر',
+          date: '2026-12-04',
+          note: 'تسليم مراجعة فنية'
+        },
+        {
+          id: 't-3',
+          type: 'expense',
+          title: 'مواصلات وتنقلات الأسبوع الأول',
+          amount: 1150,
+          category: 'المواصلات والعمل',
+          date: '2026-12-02',
+          note: 'تنقلات العمل والاجتماعات'
+        },
+        {
+          id: 't-4',
+          type: 'expense',
+          title: 'اشتراك كورس ومراجع تخصصية',
+          amount: 1850,
+          category: 'الكورسات والتعليم',
+          date: '2026-12-03',
+          note: 'استثمار في تطوير المهارات'
+        },
+        {
+          id: 't-5',
+          type: 'expense',
+          title: 'احتياجات منزلية ومعيشية',
+          amount: 3600,
+          category: 'السكن والاحتياجات',
+          date: '2026-12-05',
+          note: 'مستلزمات أساسية'
+        },
+        {
+          id: 't-6',
+          type: 'expense',
+          title: 'تحويل إلى صندوق الادخار',
+          amount: 2500,
+          category: 'الادخار والاستثمار',
+          date: '2026-12-06',
+          note: 'ادخار شهري منتظم'
+        }
+      ]
+    };
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(DEFAULT_STATE),
+          ...parsed,
+          courses: Array.isArray(parsed.courses) ? parsed.courses : structuredClone(DEFAULT_STATE.courses),
+          selfDevGoals: Array.isArray(parsed.selfDevGoals) ? parsed.selfDevGoals : structuredClone(DEFAULT_STATE.selfDevGoals),
+          transactions: Array.isArray(parsed.transactions) ? parsed.transactions : structuredClone(DEFAULT_STATE.transactions)
+        };
+      } catch (err) {
+        console.error('Error loading state from localStorage:', err);
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Error saving state to localStorage:', err);
+        showToast('تعذر حفظ البيانات محلياً، تحقق من مساحة المتصفح', 'error');
+      }
+    }
+
+    function applyTheme() {
+      const root = document.documentElement;
+      if (state.theme === 'dark') {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    }
+
+    /**
+     * =========================================================================
+     * 2. UI FEEDBACK HELPERS (TOAST & MODAL - NO BROWSER ALERT/CONFIRM)
+     * =========================================================================
+     */
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const palette = {
+        success: 'bg-emerald-600 text-white border-emerald-500',
+        error: 'bg-rose-600 text-white border-rose-500',
+        info: 'bg-slate-800 text-white border-slate-700'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto animate-fade-in flex items-center justify-between gap-3 px-4 py-3 rounded-2xl border shadow-lg text-sm font-medium ${palette[type] || palette.info}`;
+      toast.innerHTML = `
+        <span>${escapeHtml(message)}</span>
+        <button type="button" class="opacity-80 hover:opacity-100 text-xs font-bold px-1.5" onclick="this.parentElement.remove()">✕</button>
+      `;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        if (toast.parentElement) {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(-6px)';
+          toast.style.transition = 'all 0.2s ease';
+          setTimeout(() => toast.remove(), 220);
+        }
+      }, 2800);
+    }
+
+    function openModal(htmlContent) {
+      const modal = document.getElementById('modal-container');
+      modal.innerHTML = `
+        <div class="animate-fade-in w-full max-w-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col" onclick="event.stopPropagation()">
+          ${htmlContent}
+        </div>
+      `;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      modal.onclick = closeModal;
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modal-container');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      modal.innerHTML = '';
+    }
+
+    function escapeHtml(str) {
+      if (typeof str !== 'string') return '';
+      return str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    /**
+     * =========================================================================
+     * 3. PROGRESS CALCULATIONS (INSIDE & OUTSIDE COMPLETION)
+     * =========================================================================
+     */
+    function calculateCourseMetrics(course) {
+      const totalLectures = Math.max(0, Number(course.totalLectures) || 0);
+      const completedLectures = Math.min(totalLectures, Math.max(0, Number(course.completedLectures) || 0));
+
+      const totalVideos = Math.max(0, Number(course.totalVideos) || 0);
+      const completedVideos = Math.min(totalVideos, Math.max(0, Number(course.completedVideos) || 0));
+
+      const totalItemsInside = totalLectures + totalVideos;
+      const completedItemsInside = completedLectures + completedVideos;
+
+      // نسبة الإنجاز من الداخل (المحاضرات + الفيديوهات)
+      const insidePercent = totalItemsInside > 0
+        ? Math.round((completedItemsInside / totalItemsInside) * 100)
+        : 0;
+
+      const lecturePercent = totalLectures > 0
+        ? Math.round((completedLectures / totalLectures) * 100)
+        : 0;
+
+      const videoPercent = totalVideos > 0
+        ? Math.round((completedVideos / totalVideos) * 100)
+        : 0;
+
+      // نسبة الإنجاز من الخارج (التطبيق العملي والملاحظات والمشاريع الجانبية)
+      const checklist = Array.isArray(course.outsideChecklist) ? course.outsideChecklist : [];
+      const doneOutside = checklist.filter(item => item.done).length;
+      const outsidePercent = checklist.length > 0
+        ? Math.round((doneOutside / checklist.length) * 100)
+        : 0;
+
+      // النسبة الكلية المجمعة للكورس (60% إنجاز داخلي + 40% تطبيق عملي خارجي أو 100% داخلي إذا لا توجد بنود خارجية)
+      const overallPercent = checklist.length > 0
+        ? Math.round(insidePercent * 0.6 + outsidePercent * 0.4)
+        : insidePercent;
+
+      return {
+        totalLectures,
+        completedLectures,
+        totalVideos,
+        completedVideos,
+        lecturePercent,
+        videoPercent,
+        insidePercent,
+        outsidePercent,
+        doneOutside,
+        totalOutside: checklist.length,
+        overallPercent,
+        isCompleted: overallPercent === 100 && (totalItemsInside > 0 || checklist.length > 0)
+      };
+    }
+
+    function getColorClasses(color) {
+      const map = {
+        indigo: {
+          badge: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300',
+          bar: 'bg-indigo-600 dark:bg-indigo-500',
+          softBg: 'bg-indigo-50/70 dark:bg-indigo-950/30',
+          border: 'border-indigo-200/80 dark:border-indigo-800/60',
+          text: 'text-indigo-600 dark:text-indigo-400'
+        },
+        emerald: {
+          badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300',
+          bar: 'bg-emerald-600 dark:bg-emerald-500',
+          softBg: 'bg-emerald-50/70 dark:bg-emerald-950/30',
+          border: 'border-emerald-200/80 dark:border-emerald-800/60',
+          text: 'text-emerald-600 dark:text-emerald-400'
+        },
+        amber: {
+          badge: 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300',
+          bar: 'bg-amber-500 dark:bg-amber-400',
+          softBg: 'bg-amber-50/70 dark:bg-amber-950/30',
+          border: 'border-amber-200/80 dark:border-amber-800/60',
+          text: 'text-amber-600 dark:text-amber-400'
+        },
+        sky: {
+          badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950/80 dark:text-sky-300',
+          bar: 'bg-sky-600 dark:bg-sky-500',
+          softBg: 'bg-sky-50/70 dark:bg-sky-950/30',
+          border: 'border-sky-200/80 dark:border-sky-800/60',
+          text: 'text-sky-600 dark:text-sky-400'
+        },
+        purple: {
+          badge: 'bg-purple-100 text-purple-700 dark:bg-purple-950/80 dark:text-purple-300',
+          bar: 'bg-purple-600 dark:bg-purple-500',
+          softBg: 'bg-purple-50/70 dark:bg-purple-950/30',
+          border: 'border-purple-200/80 dark:border-purple-800/60',
+          text: 'text-purple-600 dark:text-purple-400'
+        }
+      };
+      return map[color] || map.indigo;
+    }
+
+    /**
+     * =========================================================================
+     * 4. MAIN RENDER ENGINE
+     * =========================================================================
+     */
+    function renderApp() {
+      applyTheme();
+      const app = document.getElementById('app');
+
+      const coursesAvg = state.courses.length
+        ? Math.round(state.courses.reduce((acc, c) => acc + calculateCourseMetrics(c).overallPercent, 0) / state.courses.length)
+        : 0;
+
+      const totalIncome = state.transactions
+        .filter(t => t.type === 'income')
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+      const totalExpense = state.transactions
+        .filter(t => t.type === 'expense')
+        .reduce((sum, t) => sum + Number(t.amount || 0), 0);
+
+      const balance = totalIncome - totalExpense;
+
+      app.innerHTML = `
+        <!-- Top Sticky Header -->
+        <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+          <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center font-extrabold text-lg shadow-md shadow-indigo-500/20 shrink-0">
+                ✦
+              </div>
+              <div class="min-w-0">
+                <h1 class="text-sm sm:text-base font-extrabold truncate">لوحة التطور والميزانية</h1>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 truncate">حفظ تلقائي • جاهز للهاتف والكمبيوتر</p>
+              </div>
+            </div>
+
+            <!-- Desktop Navigation Tabs -->
+            <nav class="hidden md:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800/90 p-1 rounded-2xl">
+              <button
+                type="button"
+                onclick="switchTab('courses')"
+                class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
+                  state.activeTab === 'courses'
+                    ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }"
+              >
+                <span>📚</span>
+                <span>الكورسات والتطور الذاتي</span>
+              </button>
+              <button
+                type="button"
+                onclick="switchTab('budget')"
+                class="px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2 ${
+                  state.activeTab === 'budget'
+                    ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }"
+              >
+                <span>💰</span>
+                <span>متابعة الميزانية</span>
+              </button>
+            </nav>
+
+            <!-- Action Controls: Theme, Export, Reset -->
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onclick="toggleTheme()"
+                title="تبديل الوضع الليلي والنهاري"
+                class="w-10 h-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 flex items-center justify-center text-base hover:bg-slate-50 dark:hover:bg-slate-700 transition"
+              >
+                ${state.theme === 'dark' ? '☀️' : '🌙'}
+              </button>
+              <button
+                type="button"
+                onclick="openDataToolsModal()"
+                title="تصدير أو استعادة البيانات"
+                class="px-3 h-10 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition flex items-center gap-1.5"
+              >
+                <span>⚙️</span>
+                <span class="hidden sm:inline">البيانات</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Summary Strip -->
+          <div class="border-t border-slate-100 dark:border-slate-800/80 bg-slate-50/80 dark:bg-slate-900/50">
+            <div class="max-w-6xl mx-auto px-4 sm:px-6 py-2 flex items-center justify-between gap-2 overflow-x-auto text-xs">
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-slate-500 dark:text-slate-400">متوسط إنجاز الكورسات:</span>
+                <span class="font-extrabold text-indigo-600 dark:text-indigo-400">${coursesAvg}%</span>
+              </div>
+              <div class="h-3.5 w-px bg-slate-300 dark:bg-slate-700 shrink-0"></div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="text-slate-500 dark:text-slate-400">صافي الميزانية:</span>
+                <span class="font-extrabold ${balance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}">
+                  ${formatCurrency(balance)}
+                </span>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 pt-5">
+          ${state.activeTab === 'courses'
+            ? (state.selectedCourseId ? renderCourseDetailSubPage(state.selectedCourseId) : renderCoursesOverview())
+            : renderBudgetSection(totalIncome, totalExpense, balance)
+          }
+        </main>
+
+        <!-- Mobile Bottom Navigation Bar -->
+        <nav class="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-3 py-2">
+          <div class="grid grid-cols-2 gap-2 max-w-md mx-auto">
+            <button
+              type="button"
+              onclick="switchTab('courses')"
+              class="py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition ${
+                state.activeTab === 'courses'
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/25'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }"
+            >
+              <span>📚</span>
+              <span>الكورسات والتطور</span>
+            </button>
+            <button
+              type="button"
+              onclick="switchTab('budget')"
+              class="py-2.5 px-3 rounded-2xl text-xs font-extrabold flex items-center justify-center gap-2 transition ${
+                state.activeTab === 'budget'
+                  ? 'bg-emerald-600 text-white shadow-md shadow-emerald-500/25'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+              }"
+            >
+              <span>💰</span>
+              <span>الميزانية</span>
+            </button>
+          </div>
+        </nav>
+      `;
+    }
+
+    /**
+     * =========================================================================
+     * 5. COURSES & SELF-DEVELOPMENT OVERVIEW RENDERER
+     * =========================================================================
+     */
+    function renderCoursesOverview() {
+      const totalCourses = state.courses.length;
+      const completedCourses = state.courses.filter(c => calculateCourseMetrics(c).isCompleted).length;
+      const avgInside = totalCourses
+        ? Math.round(state.courses.reduce((s, c) => s + calculateCourseMetrics(c).insidePercent, 0) / totalCourses)
+        : 0;
+      const avgOutside = totalCourses
+        ? Math.round(state.courses.reduce((s, c) => s + calculateCourseMetrics(c).outsidePercent, 0) / totalCourses)
+        : 0;
+
+      const filteredCourses = state.courses.filter(course => {
+        const m = calculateCourseMetrics(course);
+        if (state.courseFilter === 'completed') return m.isCompleted;
+        if (state.courseFilter === 'in_progress') return !m.isCompleted;
+        return true;
+      });
+
+      return `
+        <section class="animate-fade-in space-y-6">
+          <!-- Header & Add Course CTA -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="text-xl sm:text-2xl font-extrabold">الكورسات والتطور الذاتي</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                اضغط على أي كورس لفتح صفحته الفرعية وإدارة المحاضرات والفيديوهات والإنجاز من الداخل والخارج.
+              </p>
+            </div>
+            <button
+              type="button"
+              onclick="openAddCourseModal()"
+              class="px-4 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white text-sm font-bold shadow-md shadow-indigo-500/25 transition flex items-center justify-center gap-2 shrink-0"
+            >
+              <span>＋</span>
+              <span>إضافة كورس جديد</span>
+            </button>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xs">
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">عدد الكورسات</p>
+              <p class="text-2xl font-extrabold mt-1">${totalCourses}</p>
+              <p class="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">مكتملة: ${completedCourses}</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xs">
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">الإنجاز من الداخل (محتوى)</p>
+              <p class="text-2xl font-extrabold text-indigo-600 dark:text-indigo-400 mt-1">${avgInside}%</p>
+              <p class="text-[11px] text-slate-400 mt-1">محاضرات وفيديوهات</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xs">
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">الإنجاز من الخارج (تطبيق)</p>
+              <p class="text-2xl font-extrabold text-amber-600 dark:text-amber-400 mt-1">${avgOutside}%</p>
+              <p class="text-[11px] text-slate-400 mt-1">مشاريع وملاحظات عملية</p>
+            </div>
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-4 shadow-2xs">
+              <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">أهداف التطور الذاتي</p>
+              <p class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">${state.selfDevGoals.length}</p>
+              <p class="text-[11px] text-slate-400 mt-1">عادات وأهداف نشطة</p>
+            </div>
+          </div>
+
+          <!-- Filter Pills -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1">
+            ${renderFilterChip('all', 'الكل (' + totalCourses + ')', state.courseFilter === 'all', 'setCourseFilter')}
+            ${renderFilterChip('in_progress', 'قيد الإنجاز', state.courseFilter === 'in_progress', 'setCourseFilter')}
+            ${renderFilterChip('completed', 'مكتملة', state.courseFilter === 'completed', 'setCourseFilter')}
+          </div>
+
+          <!-- Courses Grid -->
+          ${filteredCourses.length === 0 ? `
+            <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-3xl p-10 text-center space-y-3">
+              <p class="text-base font-bold text-slate-600 dark:text-slate-300">لا توجد كورسات مطابقة لهذا الفلتر حالياً</p>
+              <button type="button" onclick="openAddCourseModal()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">
+                أضف أول كورس الآن
+              </button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+              ${filteredCourses.map(course => {
+                const m = calculateCourseMetrics(course);
+                const c = getColorClasses(course.color);
+                return `
+                  <article
+                    onclick="openCourseSubPage('${course.id}')"
+                    class="group cursor-pointer bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 rounded-3xl p-5 shadow-2xs hover:shadow-lg transition-all flex flex-col justify-between gap-4"
+                  >
+                    <div class="space-y-3">
+                      <div class="flex items-start justify-between gap-2">
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold ${c.badge}">
+                          ${escapeHtml(course.platform || 'كورس تدريبي')}
+                        </span>
+                        <span class="text-xs font-extrabold ${m.isCompleted ? 'text-emerald-600 dark:text-emerald-400' : c.text}">
+                          ${m.overallPercent}% إجمالي
+                        </span>
+                      </div>
+
+                      <div>
+                        <h3 class="text-base sm:text-lg font-extrabold leading-snug group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                          ${escapeHtml(course.title)}
+                        </h3>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                          ${course.instructor ? 'المحاضر / المصدر: ' + escapeHtml(course.instructor) : 'متابعة شاملة'}
+                        </p>
+                      </div>
+
+                      <!-- Counts Pill Row -->
+                      <div class="grid grid-cols-2 gap-2 pt-1">
+                        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-2.5">
+                          <div class="text-[11px] text-slate-500 dark:text-slate-400">المحاضرات</div>
+                          <div class="text-sm font-extrabold mt-0.5">${m.completedLectures} / ${m.totalLectures}</div>
+                        </div>
+                        <div class="rounded-2xl bg-slate-50 dark:bg-slate-800/70 p-2.5">
+                          <div class="text-[11px] text-slate-500 dark:text-slate-400">الفيديوهات</div>
+                          <div class="text-sm font-extrabold mt-0.5">${m.completedVideos} / ${m.totalVideos}</div>
+                        </div>
+                      </div>
+
+                      <!-- Inside vs Outside Bars -->
+                      <div class="space-y-2.5 pt-1">
+                        <div>
+                          <div class="flex justify-between text-[11px] font-bold mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">الإنجاز من الداخل (محاضرات + فيديو)</span>
+                            <span class="text-indigo-600 dark:text-indigo-400">${m.insidePercent}%</span>
+                          </div>
+                          <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div class="h-full rounded-full ${c.bar} progress-bar-fill" style="width: ${m.insidePercent}%"></div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <div class="flex justify-between text-[11px] font-bold mb-1">
+                            <span class="text-slate-600 dark:text-slate-300">الإنجاز من الخارج (تطبيق عملي)</span>
+                            <span class="text-amber-600 dark:text-amber-400">${m.outsidePercent}%</span>
+                          </div>
+                          <div class="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div class="h-full rounded-full bg-amber-500 progress-bar-fill" style="width: ${m.outsidePercent}%"></div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs font-extrabold text-indigo-600 dark:text-indigo-400">
+                      <span>فتح الصفحة المتفرعة للكورس</span>
+                      <span class="transition-transform group-hover:-translate-x-1">←</span>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          `}
+
+          <!-- Self-Development Habits & Goals Section -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 class="text-lg font-extrabold flex items-center gap-2">
+                  <span>🌱</span>
+                  <span>أهداف وعادات التطور الذاتي</span>
+                </h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  تابع التزامك اليومي بالقراءة والمذاكرة وتطوير المهارات الشخصية.
+                </p>
+              </div>
+              <button
+                type="button"
+                onclick="openAddGoalModal()"
+                class="px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition self-start sm:self-auto"
+              >
+                ＋ إضافة هدف تطوير
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+              ${state.selfDevGoals.map(goal => `
+                <div class="rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 p-4 flex flex-col justify-between gap-3">
+                  <div>
+                    <div class="flex items-start justify-between gap-2">
+                      <h4 class="text-sm font-bold leading-snug">${escapeHtml(goal.title)}</h4>
+                      <button
+                        type="button"
+                        onclick="deleteGoal('${goal.id}')"
+                        title="حذف الهدف"
+                        class="text-slate-400 hover:text-rose-500 text-xs font-bold px-1"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span>سلسلة الالتزام: <strong class="text-emerald-600 dark:text-emerald-400">${goal.streakDays} أيام</strong></span>
+                      <span class="font-extrabold text-slate-700 dark:text-slate-200">${goal.progress}%</span>
+                    </div>
+                    <div class="h-2 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden mt-1.5">
+                      <div class="h-full rounded-full bg-emerald-500 progress-bar-fill" style="width: ${goal.progress}%"></div>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onclick="adjustGoalProgress('${goal.id}', -10)"
+                      class="flex-1 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                    >
+                      -10%
+                    </button>
+                    <button
+                      type="button"
+                      onclick="adjustGoalProgress('${goal.id}', 10)"
+                      class="flex-1 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
+                    >
+                      +10% إنجاز
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    /**
+     * =========================================================================
+     * 6. DEDICATED COURSE SUB-PAGE (المحاضرات، الفيديوهات، الإنجاز من الداخل والخارج)
+     * =========================================================================
+     */
+    function renderCourseDetailSubPage(courseId) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course) {
+        state.selectedCourseId = null;
+        return renderCoursesOverview();
+      }
+
+      const m = calculateCourseMetrics(course);
+      const c = getColorClasses(course.color);
+
+      return `
+        <section class="animate-fade-in space-y-6">
+          <!-- Sub-page Top Bar -->
+          <div class="flex flex-wrap items-center justify-between gap-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 shadow-2xs">
+            <button
+              type="button"
+              onclick="closeCourseSubPage()"
+              class="px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs sm:text-sm font-extrabold flex items-center gap-2 transition"
+            >
+              <span>→</span>
+              <span>العودة لصفحة الكورسات</span>
+            </button>
+
+            <div class="flex items-center gap-2">
+              <button
+                type="button"
+                onclick="openEditCourseCountsModal('${course.id}')"
+                class="px-3.5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition"
+              >
+                ✏️ تعديل عدد المحاضرات والفيديوهات
+              </button>
+              <button
+                type="button"
+                onclick="confirmDeleteCourse('${course.id}')"
+                class="px-3.5 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-950 text-xs font-bold transition"
+              >
+                حذف الكورس
+              </button>
+            </div>
+          </div>
+
+          <!-- Course Hero Card -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 shadow-2xs space-y-5">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div class="space-y-1.5">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-3 py-1 rounded-full text-xs font-bold ${c.badge}">${escapeHtml(course.platform || 'كورس')}</span>
+                  <span class="text-xs text-slate-500 dark:text-slate-400">صفحة متابعة تفصيلية للكورس</span>
+                </div>
+                <h2 class="text-xl sm:text-2xl font-extrabold">${escapeHtml(course.title)}</h2>
+                <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                  ${course.instructor ? 'المحاضر / المصدر: ' + escapeHtml(course.instructor) : ''}
+                </p>
+              </div>
+
+              <div class="rounded-2xl ${c.softBg} border ${c.border} px-5 py-3 text-center shrink-0">
+                <div class="text-xs font-bold text-slate-600 dark:text-slate-300">نسبة الإنجاز الكلية</div>
+                <div class="text-3xl font-extrabold ${c.text} mt-0.5">${m.overallPercent}%</div>
+              </div>
+            </div>
+
+            <!-- Inside vs Outside Summary Bars -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
+              <div class="rounded-2xl border border-indigo-200/70 dark:border-indigo-900/60 bg-indigo-50/40 dark:bg-indigo-950/20 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-extrabold text-indigo-700 dark:text-indigo-300">📥 الإنجاز من الداخل (المحتوى التعليمي)</span>
+                  <span class="text-base font-extrabold text-indigo-700 dark:text-indigo-300">${m.insidePercent}%</span>
+                </div>
+                <p class="text-xs text-slate-600 dark:text-slate-400">
+                  يشمل المحاضرات المكتملة (${m.completedLectures}/${m.totalLectures}) والفيديوهات المكتملة (${m.completedVideos}/${m.totalVideos}).
+                </p>
+                <div class="h-2.5 rounded-full bg-indigo-100 dark:bg-indigo-950 overflow-hidden">
+                  <div class="h-full rounded-full bg-indigo-600 progress-bar-fill" style="width: ${m.insidePercent}%"></div>
+                </div>
+              </div>
+
+              <div class="rounded-2xl border border-amber-200/70 dark:border-amber-900/60 bg-amber-50/40 dark:bg-amber-950/20 p-4 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-sm font-extrabold text-amber-800 dark:text-amber-300">📤 الإنجاز من الخارج (التطبيق العملي)</span>
+                  <span class="text-base font-extrabold text-amber-800 dark:text-amber-300">${m.outsidePercent}%</span>
+                </div>
+                <p class="text-xs text-slate-600 dark:text-slate-400">
+                  يشمل المهام التطبيقية والمشاريع والتلخيص خارج مشاهدة الدروس (${m.doneOutside}/${m.totalOutside}).
+                </p>
+                <div class="h-2.5 rounded-full bg-amber-100 dark:bg-amber-950 overflow-hidden">
+                  <div class="h-full rounded-full bg-amber-500 progress-bar-fill" style="width: ${m.outsidePercent}%"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Lectures & Videos Interactive Control Cards -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <!-- Lectures Controller -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xs">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-base sm:text-lg font-extrabold">📖 المحاضرات</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">إجمالي المحاضرات المحددة: <strong>${m.totalLectures}</strong></p>
+                </div>
+                <span class="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">${m.lecturePercent}%</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4">
+                <button
+                  type="button"
+                  onclick="stepCourseMetric('${course.id}', 'completedLectures', -1)"
+                  class="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-lg font-extrabold hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition"
+                >
+                  −
+                </button>
+                <div class="text-center">
+                  <div class="text-2xl sm:text-3xl font-extrabold text-indigo-600 dark:text-indigo-400">
+                    ${m.completedLectures} <span class="text-base text-slate-400 font-bold">/ ${m.totalLectures}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">محاضرة منجزة</div>
+                </div>
+                <button
+                  type="button"
+                  onclick="stepCourseMetric('${course.id}', 'completedLectures', 1)"
+                  class="w-12 h-12 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-lg font-extrabold shadow-md shadow-indigo-500/20 active:scale-95 transition"
+                >
+                  ＋
+                </button>
+              </div>
+
+              <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full bg-indigo-600 progress-bar-fill" style="width: ${m.lecturePercent}%"></div>
+              </div>
+            </div>
+
+            <!-- Videos Controller -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 space-y-4 shadow-2xs">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h3 class="text-base sm:text-lg font-extrabold">🎬 الفيديوهات</h3>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">إجمالي الفيديوهات المحددة: <strong>${m.totalVideos}</strong></p>
+                </div>
+                <span class="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-extrabold">${m.videoPercent}%</span>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-800/60 rounded-2xl p-4">
+                <button
+                  type="button"
+                  onclick="stepCourseMetric('${course.id}', 'completedVideos', -1)"
+                  class="w-12 h-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-lg font-extrabold hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-95 transition"
+                >
+                  −
+                </button>
+                <div class="text-center">
+                  <div class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                    ${m.completedVideos} <span class="text-base text-slate-400 font-bold">/ ${m.totalVideos}</span>
+                  </div>
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">فيديو مكتمل</div>
+                </div>
+                <button
+                  type="button"
+                  onclick="stepCourseMetric('${course.id}', 'completedVideos', 1)"
+                  class="w-12 h-12 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-lg font-extrabold shadow-md shadow-emerald-500/20 active:scale-95 transition"
+                >
+                  ＋
+                </button>
+              </div>
+
+              <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div class="h-full rounded-full bg-emerald-500 progress-bar-fill" style="width: ${m.videoPercent}%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Outside Progress Checklist (التطبيق العملي والمهام الخارجية) -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xs">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h3 class="text-base sm:text-lg font-extrabold">🛠️ بنود الإنجاز من الخارج (تطبيق عملي ومشاريع)</h3>
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                  أضف مهام تطبيقية أو مشاريع مرتبطة بالكورس لتقيس مدى تحويلك للعلم إلى ممارسة فعلية.
+                </p>
+              </div>
+              <span class="px-3 py-1 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-xs font-extrabold self-start sm:self-auto">
+                ${m.doneOutside} من ${m.totalOutside} منجز (${m.outsidePercent}%)
+              </span>
+            </div>
+
+            <!-- Add Outside Task Form -->
+            <form onsubmit="handleAddOutsideTask(event, '${course.id}')" class="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                id="outside-task-input"
+                required
+                placeholder="مثال: تطبيق مشروع عملي أو تلخيص الفصل الثالث..."
+                class="flex-1 px-4 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+              />
+              <button
+                type="submit"
+                class="px-5 py-2.5 rounded-2xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs sm:text-sm font-extrabold transition shrink-0"
+              >
+                ＋ إضافة مهمة خارجية
+              </button>
+            </form>
+
+            <!-- Outside Tasks List -->
+            <div class="space-y-2.5">
+              ${(course.outsideChecklist || []).length === 0 ? `
+                <p class="text-xs text-slate-400 py-3">لم تُضف بنود تطبيق عملي بعد. أضف أول مهمة بالأعلى.</p>
+              ` : course.outsideChecklist.map(item => `
+                <div class="flex items-center justify-between gap-3 p-3 rounded-2xl border border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                  <label class="flex items-center gap-3 cursor-pointer flex-1 select-none">
+                    <input
+                      type="checkbox"
+                      ${item.done ? 'checked' : ''}
+                      onchange="toggleOutsideTask('${course.id}', '${item.id}')"
+                      class="w-5 h-5 rounded-lg accent-amber-500 cursor-pointer"
+                    />
+                    <span class="text-sm font-semibold ${item.done ? 'line-through text-slate-400 dark:text-slate-500' : ''}">
+                      ${escapeHtml(item.label)}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onclick="deleteOutsideTask('${course.id}', '${item.id}')"
+                    class="text-slate-400 hover:text-rose-500 text-xs font-bold px-2 py-1"
+                    title="حذف المهمة"
+                  >
+                    ✕
+                  </button>
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Course Notes -->
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2">
+              <label for="course-notes-area" class="block text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                📝 ملاحظاتك وتلخيصك لهذا الكورس
+              </label>
+              <textarea
+                id="course-notes-area"
+                rows="3"
+                onblur="saveCourseNotes('${course.id}', this.value)"
+                placeholder="اكتب أهم النقاط أو الروابط أو الملاحظات الخاصة بالكورس..."
+                class="w-full px-4 py-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >${escapeHtml(course.notes || '')}</textarea>
+              <div class="flex justify-end">
+                <button
+                  type="button"
+                  onclick="saveCourseNotes('${course.id}', document.getElementById('course-notes-area').value, true)"
+                  class="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-bold transition"
+                >
+                  حفظ الملاحظات
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    /**
+     * =========================================================================
+     * 7. BUDGET TRACKER RENDERER
+     * =========================================================================
+     */
+    function renderBudgetSection(totalIncome, totalExpense, balance) {
+      const filteredTransactions = state.transactions.filter(tx => {
+        if (state.budgetFilter !== 'all' && tx.type !== state.budgetFilter) return false;
+        if (state.budgetCategoryFilter !== 'all' && tx.category !== state.budgetCategoryFilter) return false;
+        return true;
+      });
+
+      // Category breakdown for expenses
+      const expenseByCategory = {};
+      state.transactions
+        .filter(tx => tx.type === 'expense')
+        .forEach(tx => {
+          expenseByCategory[tx.category] = (expenseByCategory[tx.category] || 0) + Number(tx.amount || 0);
+        });
+
+      const categoryEntries = Object.entries(expenseByCategory).sort((a, b) => b[1] - a[1]);
+
+      return `
+        <section class="animate-fade-in space-y-6">
+          <!-- Header & Add Transaction CTA -->
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <h2 class="text-xl sm:text-2xl font-extrabold">متابعة الميزانية والمصروفات</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                سجّل دخلك ومصروفاتك وتابع الفائض أو العجز والتوزيع حسب الفئات.
+              </p>
+            </div>
+            <button
+              type="button"
+              onclick="openAddTransactionModal()"
+              class="px-4 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-bold shadow-md shadow-emerald-500/25 transition flex items-center justify-center gap-2 shrink-0"
+            >
+              <span>＋</span>
+              <span>إضافة معاملة مالية</span>
+            </button>
+          </div>
+
+          <!-- Budget KPI Cards -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-2xs">
+              <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي الدخل</div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+                ${formatCurrency(totalIncome)}
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">الواردات المسجلة</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-2xs">
+              <div class="text-xs font-bold text-slate-500 dark:text-slate-400">إجمالي المصروفات</div>
+              <div class="text-2xl sm:text-3xl font-extrabold text-rose-600 dark:text-rose-400 mt-1">
+                ${formatCurrency(totalExpense)}
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">النفقات والالتزامات</div>
+            </div>
+
+            <div class="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-5 shadow-2xs">
+              <div class="text-xs font-bold text-slate-500 dark:text-slate-400">المتبقي / الفائض</div>
+              <div class="text-2xl sm:text-3xl font-extrabold ${balance >= 0 ? 'text-indigo-600 dark:text-indigo-400' : 'text-rose-600 dark:text-rose-400'} mt-1">
+                ${formatCurrency(balance)}
+              </div>
+              <div class="text-[11px] text-slate-400 mt-1">
+                ${totalIncome > 0 ? 'نسبة الصرف من الدخل: ' + Math.min(100, Math.round((totalExpense / totalIncome) * 100)) + '%' : 'أضف دخلاً لحساب النسبة'}
+              </div>
+            </div>
+          </div>
+
+          <!-- Expenses Breakdown by Category -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xs">
+            <h3 class="text-base sm:text-lg font-extrabold">📊 توزيع المصروفات حسب الفئة</h3>
+            ${categoryEntries.length === 0 ? `
+              <p class="text-xs text-slate-400">لا توجد مصروفات مسجلة بعد.</p>
+            ` : `
+              <div class="space-y-3">
+                ${categoryEntries.map(([cat, amt]) => {
+                  const pct = totalExpense > 0 ? Math.round((amt / totalExpense) * 100) : 0;
+                  return `
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between text-xs sm:text-sm font-bold">
+                        <span>${escapeHtml(cat)}</span>
+                        <span>${formatCurrency(amt)} <span class="text-slate-400 font-semibold">(${pct}%)</span></span>
+                      </div>
+                      <div class="h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div class="h-full rounded-full bg-rose-500 progress-bar-fill" style="width: ${pct}%"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- Transactions Filter & List -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xs">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <h3 class="text-base sm:text-lg font-extrabold">🧾 سجل المعاملات</h3>
+
+              <div class="flex flex-wrap items-center gap-2">
+                ${renderFilterChip('all', 'الكل', state.budgetFilter === 'all', 'setBudgetFilter')}
+                ${renderFilterChip('income', 'دخل', state.budgetFilter === 'income', 'setBudgetFilter')}
+                ${renderFilterChip('expense', 'مصروف', state.budgetFilter === 'expense', 'setBudgetFilter')}
+
+                <select
+                  onchange="setBudgetCategoryFilter(this.value)"
+                  class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold focus:outline-none"
+                >
+                  <option value="all" ${state.budgetCategoryFilter === 'all' ? 'selected' : ''}>كل الفئات</option>
+                  ${state.budgetCategories.map(cat => `
+                    <option value="${escapeHtml(cat)}" ${state.budgetCategoryFilter === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>
+                  `).join('')}
+                </select>
+              </div>
+            </div>
+
+            ${filteredTransactions.length === 0 ? `
+              <p class="text-xs text-slate-400 py-6 text-center">لا توجد معاملات مطابقة للفلاتر الحالية.</p>
+            ` : `
+              <div class="divide-y divide-slate-100 dark:divide-slate-800">
+                ${filteredTransactions.map(tx => {
+                  const isIncome = tx.type === 'income';
+                  return `
+                    <div class="py-3.5 flex items-center justify-between gap-3">
+                      <div class="flex items-center gap-3 min-w-0">
+                        <div class="w-10 h-10 rounded-2xl flex items-center justify-center text-base shrink-0 ${
+                          isIncome
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300'
+                            : 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300'
+                        }">
+                          ${isIncome ? '↙' : '↗'}
+                        </div>
+                        <div class="min-w-0">
+                          <div class="text-sm font-extrabold truncate">${escapeHtml(tx.title)}</div>
+                          <div class="text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-1.5 mt-0.5">
+                            <span class="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-semibold">${escapeHtml(tx.category)}</span>
+                            <span>${escapeHtml(tx.date || '')}</span>
+                            ${tx.note ? '<span>• ' + escapeHtml(tx.note) + '</span>' : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="flex items-center gap-3 shrink-0">
+                        <span class="text-sm sm:text-base font-extrabold ${
+                          isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'
+                        }">
+                          ${isIncome ? '+' : '-'}${formatCurrency(tx.amount)}
+                        </span>
+                        <button
+                          type="button"
+                          onclick="deleteTransaction('${tx.id}')"
+                          title="حذف المعاملة"
+                          class="text-slate-400 hover:text-rose-500 text-xs font-bold p-1"
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+        </section>
+      `;
+    }
+
+    function renderFilterChip(value, label, isActive, handlerName) {
+      return `
+        <button
+          type="button"
+          onclick="${handlerName}('${value}')"
+          class="px-3.5 py-2 rounded-xl text-xs font-extrabold transition shrink-0 ${
+            isActive
+              ? 'bg-slate-900 dark:bg-indigo-600 text-white shadow-2xs'
+              : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }"
+        >
+          ${escapeHtml(label)}
+        </button>
+      `;
+    }
+
+    function formatCurrency(num) {
+      const val = Number(num) || 0;
+      return val.toLocaleString('ar-EG', { maximumFractionDigits: 0 }) + ' ج.م';
+    }
+
+    /**
+     * =========================================================================
+     * 8. INTERACTIVE HANDLERS & MODALS
+     * =========================================================================
+     */
+    function switchTab(tab) {
+      state.activeTab = tab;
+      if (tab !== 'courses') {
+        state.selectedCourseId = null;
+      }
+      saveState();
+      renderApp();
+    }
+
+    function toggleTheme() {
+      state.theme = state.theme === 'dark' ? 'light' : 'dark';
+      saveState();
+      renderApp();
+    }
+
+    function setCourseFilter(filter) {
+      state.courseFilter = filter;
+      saveState();
+      renderApp();
+    }
+
+    function openCourseSubPage(courseId) {
+      state.selectedCourseId = courseId;
+      saveState();
+      renderApp();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function closeCourseSubPage() {
+      state.selectedCourseId = null;
+      saveState();
+      renderApp();
+    }
+
+    function openAddCourseModal() {
+      openModal(`
+        <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-extrabold">إضافة كورس جديد</h3>
+          <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white font-bold">✕</button>
+        </div>
+        <form onsubmit="handleCreateCourse(event)" class="p-5 space-y-4 overflow-y-auto">
+          <div>
+            <label class="block text-xs font-bold mb-1">اسم الكورس *</label>
+            <input type="text" name="title" required placeholder="مثال: أساسيات إدارة المشاريع أو دورة لغة" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold mb-1">المنصة / التصنيف</label>
+              <input type="text" name="platform" placeholder="مثال: Coursera / يوتيوب" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">لون البطاقة</label>
+              <select name="color" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+                <option value="indigo">نيلي (Indigo)</option>
+                <option value="emerald">زمردي (Emerald)</option>
+                <option value="amber">عنبر (Amber)</option>
+                <option value="sky">سماوي (Sky)</option>
+                <option value="purple">بنفسجي (Purple)</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold mb-1">عدد المحاضرات الكلي</label>
+              <input type="number" name="totalLectures" min="0" value="10" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">عدد الفيديوهات الكلي</label>
+              <input type="number" name="totalVideos" min="0" value="15" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">إلغاء</button>
+            <button type="submit" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">حفظ الكورس</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function handleCreateCourse(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const title = String(fd.get('title') || '').trim();
+      if (!title) return;
+
+      const totalLectures = Math.max(0, parseInt(fd.get('totalLectures'), 10) || 0);
+      const totalVideos = Math.max(0, parseInt(fd.get('totalVideos'), 10) || 0);
+
+      const newCourse = {
+        id: 'course-' + Date.now(),
+        title,
+        platform: String(fd.get('platform') || 'كورس شخصي').trim(),
+        instructor: '',
+        color: String(fd.get('color') || 'indigo'),
+        totalLectures,
+        completedLectures: 0,
+        totalVideos,
+        completedVideos: 0,
+        outsideChecklist: [
+          { id: 'task-' + Date.now(), label: 'تطبيق عملي أو تلخيص لأهم الأفكار', done: false }
+        ],
+        notes: ''
+      };
+
+      state.courses.unshift(newCourse);
+      state.selectedCourseId = newCourse.id;
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('تمت إضافة الكورس وفتح صفحته المتفرعة');
+    }
+
+    function openEditCourseCountsModal(courseId) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course) return;
+
+      openModal(`
+        <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-extrabold">تعديل بيانات الكورس والمحاضرات والفيديوهات</h3>
+          <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white font-bold">✕</button>
+        </div>
+        <form onsubmit="handleUpdateCourseCounts(event, '${course.id}')" class="p-5 space-y-4 overflow-y-auto">
+          <div>
+            <label class="block text-xs font-bold mb-1">اسم الكورس</label>
+            <input type="text" name="title" value="${escapeHtml(course.title)}" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold mb-1">إجمالي المحاضرات</label>
+              <input type="number" name="totalLectures" min="0" value="${course.totalLectures}" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">المحاضرات المنجزة</label>
+              <input type="number" name="completedLectures" min="0" value="${course.completedLectures}" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold mb-1">إجمالي الفيديوهات</label>
+              <input type="number" name="totalVideos" min="0" value="${course.totalVideos}" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">الفيديوهات المنجزة</label>
+              <input type="number" name="completedVideos" min="0" value="${course.completedVideos}" required class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">إلغاء</button>
+            <button type="submit" class="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold">حفظ التعديلات</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function handleUpdateCourseCounts(e, courseId) {
+      e.preventDefault();
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course) return;
+
+      const fd = new FormData(e.target);
+      const title = String(fd.get('title') || '').trim();
+      const totalLectures = Math.max(0, parseInt(fd.get('totalLectures'), 10) || 0);
+      const totalVideos = Math.max(0, parseInt(fd.get('totalVideos'), 10) || 0);
+      const completedLectures = Math.min(totalLectures, Math.max(0, parseInt(fd.get('completedLectures'), 10) || 0));
+      const completedVideos = Math.min(totalVideos, Math.max(0, parseInt(fd.get('completedVideos'), 10) || 0));
+
+      if (title) course.title = title;
+      course.totalLectures = totalLectures;
+      course.totalVideos = totalVideos;
+      course.completedLectures = completedLectures;
+      course.completedVideos = completedVideos;
+
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('تم تحديث بيانات الكورس بنجاح');
+    }
+
+    function stepCourseMetric(courseId, field, delta) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course) return;
+
+      const maxField = field === 'completedLectures' ? 'totalLectures' : 'totalVideos';
+      const maxVal = Math.max(0, Number(course[maxField]) || 0);
+      const currentVal = Math.max(0, Number(course[field]) || 0);
+      const nextVal = Math.min(maxVal, Math.max(0, currentVal + delta));
+
+      if (nextVal === currentVal) {
+        showToast(delta > 0 ? 'وصلت للحد الأقصى المحدد بالفعل' : 'القيمة بالفعل صفر', 'info');
+        return;
+      }
+
+      course[field] = nextVal;
+      saveState();
+      renderApp();
+    }
+
+    function handleAddOutsideTask(e, courseId) {
+      e.preventDefault();
+      const course = state.courses.find(c => c.id === courseId);
+      const input = document.getElementById('outside-task-input');
+      if (!course || !input) return;
+
+      const label = input.value.trim();
+      if (!label) return;
+
+      if (!Array.isArray(course.outsideChecklist)) {
+        course.outsideChecklist = [];
+      }
+      course.outsideChecklist.push({
+        id: 'out-' + Date.now(),
+        label,
+        done: false
+      });
+
+      saveState();
+      renderApp();
+      showToast('تمت إضافة مهمة التطبيق الخارجي');
+    }
+
+    function toggleOutsideTask(courseId, taskId) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course || !Array.isArray(course.outsideChecklist)) return;
+
+      const task = course.outsideChecklist.find(t => t.id === taskId);
+      if (!task) return;
+
+      task.done = !task.done;
+      saveState();
+      renderApp();
+    }
+
+    function deleteOutsideTask(courseId, taskId) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course || !Array.isArray(course.outsideChecklist)) return;
+
+      course.outsideChecklist = course.outsideChecklist.filter(t => t.id !== taskId);
+      saveState();
+      renderApp();
+      showToast('تم حذف المهمة');
+    }
+
+    function saveCourseNotes(courseId, notesValue, notify = false) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course) return;
+      course.notes = notesValue;
+      saveState();
+      if (notify) showToast('تم حفظ ملاحظات الكورس');
+    }
+
+    function confirmDeleteCourse(courseId) {
+      const course = state.courses.find(c => c.id === courseId);
+      if (!course) return;
+
+      openModal(`
+        <div class="p-6 space-y-4">
+          <h3 class="text-base font-extrabold text-rose-600 dark:text-rose-400">تأكيد حذف الكورس</h3>
+          <p class="text-sm text-slate-600 dark:text-slate-300">
+            هل تريد حذف الكورس <strong>"${escapeHtml(course.title)}"</strong> وجميع بيانات متابعته؟
+          </p>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">إلغاء</button>
+            <button type="button" onclick="deleteCourse('${course.id}')" class="px-4 py-2 rounded-2xl bg-rose-600 text-white text-xs font-extrabold">نعم، احذف</button>
+          </div>
+        </div>
+      `);
+    }
+
+    function deleteCourse(courseId) {
+      state.courses = state.courses.filter(c => c.id !== courseId);
+      if (state.selectedCourseId === courseId) {
+        state.selectedCourseId = null;
+      }
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('تم حذف الكورس');
+    }
+
+    /* Self-Development Goals */
+    function openAddGoalModal() {
+      openModal(`
+        <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-extrabold">إضافة هدف أو عادة تطور ذاتي</h3>
+          <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white font-bold">✕</button>
+        </div>
+        <form onsubmit="handleCreateGoal(event)" class="p-5 space-y-4">
+          <div>
+            <label class="block text-xs font-bold mb-1">عنوان الهدف أو العادة *</label>
+            <input type="text" name="title" required placeholder="مثال: ممارسة الرياضة 30 دقيقة يومياً" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">نسبة الإنجاز الحالية (%)</label>
+            <input type="number" name="progress" min="0" max="100" value="20" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">إلغاء</button>
+            <button type="submit" class="px-5 py-2 rounded-2xl bg-emerald-600 text-white text-xs font-extrabold">إضافة</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function handleCreateGoal(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const title = String(fd.get('title') || '').trim();
+      const progress = Math.min(100, Math.max(0, parseInt(fd.get('progress'), 10) || 0));
+      if (!title) return;
+
+      state.selfDevGoals.push({
+        id: 'goal-' + Date.now(),
+        title,
+        progress,
+        streakDays: 1
+      });
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('تمت إضافة هدف التطور الذاتي');
+    }
+
+    function adjustGoalProgress(goalId, delta) {
+      const goal = state.selfDevGoals.find(g => g.id === goalId);
+      if (!goal) return;
+      goal.progress = Math.min(100, Math.max(0, (Number(goal.progress) || 0) + delta));
+      if (delta > 0 && goal.progress > 0) {
+        goal.streakDays = (Number(goal.streakDays) || 0) + 1;
+      }
+      saveState();
+      renderApp();
+    }
+
+    function deleteGoal(goalId) {
+      state.selfDevGoals = state.selfDevGoals.filter(g => g.id !== goalId);
+      saveState();
+      renderApp();
+      showToast('تم حذف الهدف');
+    }
+
+    /* Budget Handlers */
+    function setBudgetFilter(filter) {
+      state.budgetFilter = filter;
+      saveState();
+      renderApp();
+    }
+
+    function setBudgetCategoryFilter(category) {
+      state.budgetCategoryFilter = category;
+      saveState();
+      renderApp();
+    }
+
+    function openAddTransactionModal() {
+      const today = new Date().toISOString().split('T')[0];
+      openModal(`
+        <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-extrabold">إضافة معاملة مالية</h3>
+          <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white font-bold">✕</button>
+        </div>
+        <form onsubmit="handleCreateTransaction(event)" class="p-5 space-y-4 overflow-y-auto">
+          <div class="grid grid-cols-2 gap-2.5">
+            <label class="cursor-pointer">
+              <input type="radio" name="type" value="expense" checked class="peer sr-only" />
+              <div class="py-2.5 px-3 rounded-2xl border border-slate-200 dark:border-slate-700 peer-checked:bg-rose-600 peer-checked:text-white peer-checked:border-rose-600 text-center text-xs font-extrabold transition">
+                ↗ مصروف
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="type" value="income" class="peer sr-only" />
+              <div class="py-2.5 px-3 rounded-2xl border border-slate-200 dark:border-slate-700 peer-checked:bg-emerald-600 peer-checked:text-white peer-checked:border-emerald-600 text-center text-xs font-extrabold transition">
+                ↙ دخل
+              </div>
+            </label>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold mb-1">البيان / الوصف *</label>
+            <input type="text" name="title" required placeholder="مثال: مواصلات أو شراء كتاب أو راتب" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-bold mb-1">المبلغ (ج.م) *</label>
+              <input type="number" name="amount" min="1" step="any" required placeholder="500" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-bold mb-1">التاريخ</label>
+              <input type="date" name="date" value="${today}" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold mb-1">الفئة</label>
+            <select name="category" class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm">
+              ${state.budgetCategories.map(cat => `<option value="${escapeHtml(cat)}">${escapeHtml(cat)}</option>`).join('')}
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold mb-1">ملاحظة إضافية (اختياري)</label>
+            <input type="text" name="note" placeholder="تفاصيل مختصرة..." class="w-full px-3.5 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm" />
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">إلغاء</button>
+            <button type="submit" class="px-5 py-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold">حفظ المعاملة</button>
+          </div>
+        </form>
+      `);
+    }
+
+    function handleCreateTransaction(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const type = fd.get('type') === 'income' ? 'income' : 'expense';
+      const title = String(fd.get('title') || '').trim();
+      const amount = Math.abs(parseFloat(fd.get('amount')) || 0);
+      const category = String(fd.get('category') || state.budgetCategories[0]);
+      const date = String(fd.get('date') || new Date().toISOString().split('T')[0]);
+      const note = String(fd.get('note') || '').trim();
+
+      if (!title || amount <= 0) return;
+
+      state.transactions.unshift({
+        id: 'tx-' + Date.now(),
+        type,
+        title,
+        amount,
+        category,
+        date,
+        note
+      });
+
+      saveState();
+      closeModal();
+      renderApp();
+      showToast(type === 'income' ? 'تم تسجيل الدخل بنجاح' : 'تم تسجيل المصروف بنجاح');
+    }
+
+    function deleteTransaction(txId) {
+      state.transactions = state.transactions.filter(t => t.id !== txId);
+      saveState();
+      renderApp();
+      showToast('تم حذف المعاملة');
+    }
+
+    /* Data Export & Reset Modal */
+    function openDataToolsModal() {
+      const jsonPreview = JSON.stringify(state, null, 2);
+      openModal(`
+        <div class="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+          <h3 class="text-base font-extrabold">إدارة البيانات والنسخ الاحتياطي</h3>
+          <button type="button" onclick="closeModal()" class="text-slate-400 hover:text-slate-700 dark:hover:text-white font-bold">✕</button>
+        </div>
+        <div class="p-5 space-y-4 overflow-y-auto">
+          <p class="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+            جميع بياناتك محفوظة تلقائياً على هذا المتصفح. يمكنك نسخ نسخة JSON للاحتفاظ بها أو استعادة البيانات الافتراضية.
+          </p>
+          <textarea id="json-backup-area" readonly rows="6" class="w-full p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-mono">${escapeHtml(jsonPreview)}</textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <button
+              type="button"
+              onclick="resetDefaultData()"
+              class="px-4 py-2.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 text-xs font-extrabold hover:bg-rose-100 transition"
+            >
+              إعادة ضبط البيانات الافتراضية
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="copyBackupJson()" class="px-4 py-2.5 rounded-2xl bg-indigo-600 text-white text-xs font-extrabold">نسخ JSON</button>
+              <button type="button" onclick="closeModal()" class="px-4 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 text-xs font-bold">إغلاق</button>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+
+    function copyBackupJson() {
+      const area = document.getElementById('json-backup-area');
+      if (!area) return;
+      area.select();
+      try {
+        document.execCommand('copy');
+        showToast('تم نسخ نسخة البيانات بنجاح');
+      } catch (err) {
+        showToast('تعذر النسخ التلقائي، يمكنك النسخ يدوياً', 'info');
+      }
+    }
+
+    function resetDefaultData() {
+      state = structuredClone(DEFAULT_STATE);
+      saveState();
+      closeModal();
+      renderApp();
+      showToast('تمت استعادة البيانات الافتراضية');
+    }
+
+    // Initial Boot
+    renderApp();
+  </script>
+</body>
+</html>
